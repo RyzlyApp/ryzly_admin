@@ -1,9 +1,10 @@
 "use client";
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { WorkExpFormData } from "./types";
 import { FiUploadCloud } from "react-icons/fi";
-import { RiArrowDownSLine, RiCheckLine } from "react-icons/ri";
+import { RiAddLine, RiArrowDownSLine, RiCheckLine, RiCloseLine } from "react-icons/ri";
 import RichTextToolbarEditor from "./RichTextToolbarEditor";
+import { fetchSignedUrl } from "@/helper/services/api";
 
 interface StepBasicInfoProps {
   formData: WorkExpFormData;
@@ -27,14 +28,65 @@ export default function StepBasicInfo({
   isLoadingTracks = false,
 }: StepBasicInfoProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [careerInput, setCareerInput] = useState("");
+  const [skillInput, setSkillInput] = useState("");
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
 
-  const nameOptions = [
-    "Product Design Work Experience",
-    "Product Management Work Experience",
-    "Data Analytics Work Experience",
-    "Software Engineering Work Experience",
-    "Digital Marketing Work Experience",
-  ];
+  useEffect(() => {
+    let isMounted = true;
+    const rawUrl = formData.basicInfo.coverImageUrl;
+    if (!rawUrl) {
+      setCoverPreviewUrl(null);
+      return;
+    }
+    if (rawUrl.startsWith("blob:") || rawUrl.startsWith("data:")) {
+      setCoverPreviewUrl(rawUrl);
+      return;
+    }
+    fetchSignedUrl(rawUrl)
+      .then((url) => {
+        if (isMounted) setCoverPreviewUrl(url);
+      })
+      .catch(() => {
+        if (isMounted) setCoverPreviewUrl(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [formData.basicInfo.coverImageUrl]);
+
+  const careersList = Array.isArray(formData.basicInfo.careers)
+    ? formData.basicInfo.careers
+    : [];
+  const skillsList = Array.isArray(formData.basicInfo.skills)
+    ? formData.basicInfo.skills
+    : [];
+
+  const handleAddCareer = () => {
+    const trimmed = careerInput.trim();
+    if (!trimmed) return;
+    if (!careersList.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      updateBasicInfo({ careers: [...careersList, trimmed] });
+    }
+    setCareerInput("");
+  };
+
+  const handleRemoveCareer = (idx: number) => {
+    updateBasicInfo({ careers: careersList.filter((_, i) => i !== idx) });
+  };
+
+  const handleAddSkill = () => {
+    const trimmed = skillInput.trim();
+    if (!trimmed) return;
+    if (!skillsList.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      updateBasicInfo({ skills: [...skillsList, trimmed] });
+    }
+    setSkillInput("");
+  };
+
+  const handleRemoveSkill = (idx: number) => {
+    updateBasicInfo({ skills: skillsList.filter((_, i) => i !== idx) });
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -137,8 +189,8 @@ export default function StepBasicInfo({
                 <RiArrowDownSLine size={18} />
               </div>
             </div>
-            <span className="text-xs text-gray-400">
-              A clear, descriptive name for the work experience.
+            <span className="text-xs text-[#64748B]">
+              Select the primary industry this work experience belongs to.
             </span>
           </div>
 
@@ -168,17 +220,112 @@ export default function StepBasicInfo({
             />
           </div>
 
-          {/* Careers this will prepare them for */}
-          <div className="flex flex-col gap-1.5">
+          {/* Careers this will prepare them for (string[]) */}
+          <div className="flex flex-col gap-2">
             <label className="text-xs font-semibold text-gray-700">
               Careers this will prepare them for
             </label>
-            <RichTextToolbarEditor
-              value={formData.basicInfo.careers}
-              onChange={(val) => updateBasicInfo({ careers: val })}
-              placeholder="e.g. Junior Product Designer, UX Researcher..."
-              rows={4}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={careerInput}
+                onChange={(e) => setCareerInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddCareer();
+                  }
+                }}
+                placeholder="e.g. Junior Product Designer, UX Researcher..."
+                className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 text-sm text-[#101828] placeholder-gray-400 focus:outline-none focus:border-[#5160E7] focus:ring-2 focus:ring-[#5160E7]/10 transition-all"
+              />
+              <button
+                type="button"
+                onClick={handleAddCareer}
+                disabled={!careerInput.trim()}
+                className="inline-flex items-center gap-1 px-4 py-2.5 rounded-lg bg-[#5160E7] text-white text-xs font-semibold hover:bg-[#4351d1] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+              >
+                <RiAddLine size={16} />
+                <span>Add</span>
+              </button>
+            </div>
+            {careersList.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {careersList.map((career, idx) => (
+                  <span
+                    key={`${career}-${idx}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F4FF] border border-[#EEF0FF] text-xs font-medium text-[#5160E7]"
+                  >
+                    <span>{career}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCareer(idx)}
+                      aria-label={`Remove ${career}`}
+                      className="text-[#5160E7]/70 hover:text-[#5160E7] transition-colors cursor-pointer"
+                    >
+                      <RiCloseLine size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="text-xs text-[#64748B]">
+              Press Enter or click Add to include each career path.
+            </span>
+          </div>
+
+          {/* Skills they will build (string[]) */}
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-semibold text-gray-700">
+              Skills they will build
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={skillInput}
+                onChange={(e) => setSkillInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddSkill();
+                  }
+                }}
+                placeholder="e.g. Figma, User Research, Prototyping..."
+                className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 text-sm text-[#101828] placeholder-gray-400 focus:outline-none focus:border-[#5160E7] focus:ring-2 focus:ring-[#5160E7]/10 transition-all"
+              />
+              <button
+                type="button"
+                onClick={handleAddSkill}
+                disabled={!skillInput.trim()}
+                className="inline-flex items-center gap-1 px-4 py-2.5 rounded-lg bg-[#5160E7] text-white text-xs font-semibold hover:bg-[#4351d1] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+              >
+                <RiAddLine size={16} />
+                <span>Add</span>
+              </button>
+            </div>
+            {skillsList.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {skillsList.map((skill, idx) => (
+                  <span
+                    key={`${skill}-${idx}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F4FF] border border-[#EEF0FF] text-xs font-medium text-[#5160E7]"
+                  >
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(idx)}
+                      aria-label={`Remove ${skill}`}
+                      className="text-[#5160E7]/70 hover:text-[#5160E7] transition-colors cursor-pointer"
+                    >
+                      <RiCloseLine size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="text-xs text-[#64748B]">
+              Press Enter or click Add to list the skills participants will develop.
+            </span>
           </div>
 
           {/* Cover Image Upload Box */}
@@ -189,45 +336,65 @@ export default function StepBasicInfo({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,.pdf,.docx"
+              accept="image/*"
               onChange={handleFileChange}
               className="hidden"
             />
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="w-full border-2 border-dashed border-[#C7D2FE] bg-white rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-gray-50/50 hover:border-[#5160E7] transition-all group"
+              className="w-full border-2 border-dashed border-[#C7D2FE] bg-white rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-gray-50/50 hover:border-[#5160E7] transition-all group"
             >
               {isUploadingCover ? (
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-full bg-[#EEF2FF] text-[#5160E7] flex items-center justify-center mb-3">
+                <div className="flex flex-col items-center py-2">
+                  <div className="w-12 h-12 rounded-full bg-[#F2F4FF] text-[#5160E7] flex items-center justify-center mb-3">
                     <div className="w-5 h-5 border-2 border-[#5160E7] border-t-transparent rounded-full animate-spin" />
                   </div>
                   <p className="text-sm font-semibold text-[#101828]">
-                    Uploading file to server...
+                    Uploading image to server...
+                  </p>
+                </div>
+              ) : coverPreviewUrl ? (
+                <div className="flex flex-col items-center gap-3 w-full">
+                  <div className="w-full max-w-sm h-40 rounded-xl overflow-hidden border border-[#ECEBF0] bg-[#F2F4FF]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coverPreviewUrl}
+                      alt="Cover preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#10B981]">
+                    <RiCheckLine size={16} />
+                    <span>
+                      {formData.basicInfo.coverImageFileName || "Cover image uploaded"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#64748B]">
+                    Click to replace image
                   </p>
                 </div>
               ) : formData.basicInfo.coverImageFileName ? (
-                <div className="flex flex-col items-center">
+                <div className="flex flex-col items-center py-2">
                   <div className="w-12 h-12 rounded-full bg-[#E8FAF0] text-[#10B981] flex items-center justify-center mb-3">
                     <RiCheckLine size={24} />
                   </div>
                   <p className="text-sm font-semibold text-[#10B981]">
                     Uploaded: {formData.basicInfo.coverImageFileName}
                   </p>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-[#64748B] mt-1">
                     Click to replace image
                   </p>
                 </div>
               ) : (
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-full bg-[#EEF2FF] text-[#5160E7] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                <div className="flex flex-col items-center py-2">
+                  <div className="w-12 h-12 rounded-full bg-[#F2F4FF] text-[#5160E7] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                     <FiUploadCloud size={22} />
                   </div>
                   <p className="text-sm font-semibold text-[#101828]">
                     Click to upload or drag and drop
                   </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    PDF, DOCX (max 50MB)
+                  <p className="text-xs text-[#64748B] mt-1">
+                    PNG, JPG, WEBP (max 10MB)
                   </p>
                 </div>
               )}
