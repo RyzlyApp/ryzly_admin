@@ -23,7 +23,8 @@ export const INITIAL_WORK_EXP_VALUES: WorkExpFormData = {
     industry: "",
     whoFor: "",
     whatGains: "",
-    careers: "",
+    careers: [],
+    skills: [],
     durationWeeks: "",
     coverImageFileName: "",
     coverImageUrl: "",
@@ -326,7 +327,12 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
         coverImage: values.basicInfo.coverImageUrl || "",
         whoIsFor: values.basicInfo.whoFor || "",
         whatTalents: values.basicInfo.whatGains || "",
-        careers: values.basicInfo.careers || "",
+        careers: Array.isArray(values.basicInfo.careers)
+          ? values.basicInfo.careers.map((c) => c.trim()).filter(Boolean)
+          : [],
+        skills: Array.isArray(values.basicInfo.skills)
+          ? values.basicInfo.skills.map((s) => s.trim()).filter(Boolean)
+          : [],
       },
       company: {
         name: values.company.name || "",
@@ -619,6 +625,35 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
         });
       }
 
+      const toStringArray = (val: any): string[] | null => {
+        if (Array.isArray(val)) {
+          return val
+            .map((item) =>
+              typeof item === "string"
+                ? item.trim()
+                : typeof item === "object" && item !== null
+                ? String(item.name || item.title || "").trim()
+                : String(item || "").trim()
+            )
+            .filter(Boolean);
+        }
+        if (typeof val === "string" && val.trim()) {
+          const stripped = val.replace(/<[^>]*>/g, "\n");
+          return stripped
+            .split(/[\n,]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+        return null;
+      };
+
+      const hydratedCareers =
+        toStringArray(basic.careers) ??
+        toStringArray(existingDraftData.careers);
+      const hydratedSkills =
+        toStringArray(basic.skills) ??
+        toStringArray(existingDraftData.skills);
+
       formik.setValues((prev) => ({
         ...prev,
         basicInfo: {
@@ -651,10 +686,8 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
             toTextString(existingDraftData.whatTalents) ||
             toTextString(existingDraftData.whatGains) ||
             prev.basicInfo.whatGains,
-          careers:
-            toTextString(basic.careers) ||
-            toTextString(existingDraftData.careers) ||
-            prev.basicInfo.careers,
+          careers: hydratedCareers ?? prev.basicInfo.careers,
+          skills: hydratedSkills ?? prev.basicInfo.skills,
           durationWeeks:
             toTextString(basic.durationWeeks) ||
             toTextString(existingDraftData.durationWeeks) ||

@@ -29,7 +29,8 @@ export interface WorkExpFormData {
     industry: string;
     whoFor: string;
     whatGains: string;
-    careers: string;
+    careers: string[];
+    skills: string[];
     coverImageFileName?: string;
     coverImageUrl?: string;
     durationWeeks: string;
