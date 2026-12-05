@@ -14,6 +14,7 @@ interface StepStagesProps {
   addStage: (
     stage: Omit<StageItem, "id" | "tasksCount">
   ) => Promise<StageItem> | StageItem;
+  attachExistingStage?: (stageId: string) => Promise<void>;
   removeStage: (id: string) => void;
   updateStage: (id: string, updates: Partial<StageItem>) => Promise<void> | void;
   onOpenTasksView: () => void;
@@ -26,6 +27,7 @@ interface StepStagesProps {
 export default function StepStages({
   formData,
   addStage,
+  attachExistingStage,
   removeStage,
   updateStage,
   onOpenTasksView,
@@ -34,10 +36,12 @@ export default function StepStages({
   isLoadingAllStages = false,
   fetchStageById,
 }: StepStagesProps) {
-  const [title, setTitle] = useState("Onboarding & Discovery");
+  const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("1 week");
-  const [description, setDescription] = useState("This is a test project");
+  const [description, setDescription] = useState("");
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [selectedExistingStageId, setSelectedExistingStageId] = useState("");
+  const [isLoadingStageDetails, setIsLoadingStageDetails] = useState(false);
 
   const resetForm = () => {
     setTitle("");
@@ -56,38 +60,19 @@ export default function StepStages({
       return;
     }
 
-    if (editingStageId) {
-      await updateStage(editingStageId, {
-        title,
-        duration,
-        description,
-      });
-      addToast({
-        title: "Stage Updated",
-        description: `${title} updated successfully`,
-        color: "success",
-      });
-      resetForm();
-    } else {
-      await addStage({
-        title,
-        duration,
-        description,
-        level: "beginner",
-      });
-      addToast({
-        title: "Stage Added",
-        description: `${title} created successfully`,
-        color: "success",
-      });
-      resetForm();
-    }
-  };
-
-  const handleAddAndCreateTasks = async () => {
-    if (title.trim()) {
+    try {
       if (editingStageId) {
-        await updateStage(editingStageId, { title, duration, description });
+        await updateStage(editingStageId, {
+          title,
+          duration,
+          description,
+        });
+        addToast({
+          title: "Stage Updated",
+          description: `${title} updated successfully`,
+          color: "success",
+        });
+        resetForm();
       } else {
         await addStage({
           title,
@@ -95,10 +80,43 @@ export default function StepStages({
           description,
           level: "beginner",
         });
+        addToast({
+          title: "Stage Added",
+          description: `${title} created and linked to work experience`,
+          color: "success",
+        });
+        resetForm();
       }
-      resetForm();
+    } catch {
+      // Error toast is already handled by mutation onError
+    }
+  };
+
+  const handleAddAndCreateTasks = async () => {
+    if (title.trim()) {
+      try {
+        if (editingStageId) {
+          await updateStage(editingStageId, { title, duration, description });
+        } else {
+          await addStage({
+            title,
+            duration,
+            description,
+            level: "beginner",
+          });
+        }
+        resetForm();
+      } catch {
+        return;
+      }
     }
     onOpenTasksView();
+  };
+
+  const handleAttachExistingStage = async () => {
+    if (!selectedExistingStageId || !attachExistingStage) return;
+    await attachExistingStage(selectedExistingStageId);
+    setSelectedExistingStageId("");
   };
 
   const handleStartEdit = async (stage: StageItem) => {
@@ -108,18 +126,22 @@ export default function StepStages({
     setDescription(stage.description);
 
     if (fetchStageById && stage.id && !stage.id.startsWith("stage-")) {
+      setIsLoadingStageDetails(true);
       try {
         const fresh = await fetchStageById(stage.id);
         if (fresh) {
           if (fresh.title) setTitle(fresh.title);
-          if (fresh.duration)
+          if (fresh.duration !== undefined && fresh.duration !== null)
             setDuration(
-              `${fresh.duration} week${fresh.duration > 1 ? "s" : ""}`
+              `${fresh.duration} week${Number(fresh.duration) > 1 ? "s" : ""}`
             );
-          if (fresh.description) setDescription(fresh.description);
+          if (fresh.description !== undefined)
+            setDescription(fresh.description || "");
         }
       } catch {
         // Fall back to current stage values
+      } finally {
+        setIsLoadingStageDetails(false);
       }
     }
   };
@@ -141,47 +163,58 @@ export default function StepStages({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Add a Stage Form */}
         <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-100 shadow-sm p-6 lg:p-8 flex flex-col gap-5">
-          <h3 className="text-base font-semibold text-[#101828]">
-            {editingStageId ? "Edit Stage" : "Add a Stage"}
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-semibold text-[#101828]">
+              {editingStageId ? "Edit Stage" : "Add a Stage"}
+            </h3>
+            {isLoadingStageDetails && (
+              <span className="text-xs font-medium text-[#5160E7]">
+                Loading stage details...
+              </span>
+            )}
+          </div>
 
-          {/* Quick Select from Existing Reusable Stages (GET /work-experience/stages) */}
-          {!editingStageId && allStages && allStages.length > 0 && (
-            <div className="flex flex-col gap-1.5 p-3 rounded-xl bg-[#F8F9FC] border border-gray-100">
+          {/* Attach an Existing Reusable Stage by ID (GET /work-experience/admin/stages) */}
+          {!editingStageId && (isLoadingAllStages || (allStages && allStages.length > 0)) && (
+            <div className="flex flex-col gap-2 p-3.5 rounded-xl bg-[#F2F4FF]/60 border border-[#EEF0FF]">
               <label className="text-xs font-semibold text-[#475467]">
-                Or select an existing reusable stage to prefill:
+                Attach an existing stage to this work experience:
               </label>
-              <select
-                aria-label="Select an existing reusable stage"
-                className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs text-[#101828] focus:outline-none focus:border-[#5160E7]"
-                defaultValue=""
-                onChange={(e) => {
-                  const selectedId = e.target.value;
-                  if (!selectedId) return;
-                  const found = allStages.find(
-                    (s: any) => (s._id || s.id) === selectedId
-                  );
-                  if (found) {
-                    setTitle(found.title || "");
-                    setDuration(
-                      found.duration
-                        ? `${found.duration} week${found.duration > 1 ? "s" : ""}`
-                        : "1 week"
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <select
+                  aria-label="Select an existing stage"
+                  disabled={isLoadingAllStages || isCreatingStage}
+                  className="flex-1 px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs text-[#101828] focus:outline-none focus:border-[#5160E7] disabled:opacity-60"
+                  value={selectedExistingStageId}
+                  onChange={(e) => setSelectedExistingStageId(e.target.value)}
+                >
+                  <option value="">
+                    {isLoadingAllStages
+                      ? "Loading existing stages..."
+                      : "-- Choose an existing stage --"}
+                  </option>
+                  {allStages.map((st: any) => {
+                    const sId = st._id || st.id;
+                    const alreadyAdded = formData.stages.some(
+                      (existing) => existing.id === sId
                     );
-                    setDescription(found.description || "");
-                  }
-                }}
-              >
-                <option value="">-- Choose an existing reusable stage --</option>
-                {allStages.map((st: any) => {
-                  const sId = st._id || st.id;
-                  return (
-                    <option key={sId} value={sId}>
-                      {st.title} {st.duration ? `(${st.duration} wk)` : ""}
-                    </option>
-                  );
-                })}
-              </select>
+                    return (
+                      <option key={sId} value={sId} disabled={alreadyAdded}>
+                        {st.title} {st.duration ? `(${st.duration} wk)` : ""}
+                        {alreadyAdded ? " — Added" : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  type="button"
+                  disabled={!selectedExistingStageId || isCreatingStage}
+                  onClick={handleAttachExistingStage}
+                  className="px-4 py-2 rounded-lg bg-[#5160E7] text-white text-xs font-semibold hover:bg-[#4351d1] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                >
+                  {isCreatingStage ? "Saving..." : "Add to Experience"}
+                </button>
+              </div>
             </div>
           )}
 
