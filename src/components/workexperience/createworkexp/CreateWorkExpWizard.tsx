@@ -32,6 +32,7 @@ export default function CreateWorkExpWizard({ experienceId }: CreateWorkExpWizar
     handleSaveDraft,
     handleFinalPublish,
     addStage,
+    attachExistingStage,
     removeStage,
     updateStage,
     allStages,
@@ -181,6 +182,7 @@ export default function CreateWorkExpWizard({ experienceId }: CreateWorkExpWizar
           <StepStages
             formData={formik.values}
             addStage={addStage}
+            attachExistingStage={attachExistingStage}
             removeStage={removeStage}
             updateStage={updateStage}
             onOpenTasksView={() => setActiveView("tasks")}
