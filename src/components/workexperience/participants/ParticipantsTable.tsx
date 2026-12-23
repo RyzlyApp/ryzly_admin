@@ -13,6 +13,7 @@ import {
   DropdownTrigger,
   DropdownMenu,
   DropdownItem,
+  Spinner,
 } from "@heroui/react";
 import {
   Pagination,
@@ -27,22 +28,30 @@ import { IParticipant } from "./types";
 
 interface ParticipantsTableProps {
   participants: IParticipant[];
+  isLoading?: boolean;
+  onSelectParticipant?: (id: string) => void;
   onMessageParticipant?: (participant: IParticipant) => void;
   onExportParticipant?: (participant: IParticipant) => void;
 }
 
 export default function ParticipantsTable({
   participants,
+  isLoading = false,
+  onSelectParticipant,
   onMessageParticipant,
   onExportParticipant,
 }: ParticipantsTableProps) {
   const router = useRouter();
   const [selectedKeys, setSelectedKeys] = useState<Selection>(new Set([]));
-  const [currentPage, setCurrentPage] = useState<number>(2);
-  const totalPages = 5;
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const totalPages = 1;
 
   const handleRowClick = (id: string) => {
-    router.push(`/admin/work-experience/participants/${id}`);
+    if (onSelectParticipant) {
+      onSelectParticipant(id);
+    } else {
+      router.push(`/admin/work-experience/participants/${id}`);
+    }
   };
 
   const renderPaginationItem = ({
@@ -158,6 +167,8 @@ export default function ParticipantsTable({
 
           <TableBody
             items={participants}
+            isLoading={isLoading}
+            loadingContent={<Spinner label="Loading participants..." color="primary" />}
             emptyContent="No participants found matching your criteria."
           >
             {(participant) => (

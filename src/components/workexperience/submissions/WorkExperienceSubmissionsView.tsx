@@ -4,17 +4,22 @@ import SubmissionsHeader from "./SubmissionsHeader";
 import SubmissionsMetrics from "./SubmissionsMetrics";
 import SubmissionsFilters from "./SubmissionsFilters";
 import SubmissionsTable from "./SubmissionsTable";
-import {
-  INITIAL_SUBMISSIONS,
-  INITIAL_SUBMISSIONS_METRICS,
-  ISubmissionRecord,
-} from "./types";
+import { ISubmissionDetails, ISubmissionRecord } from "./types";
 import { addToast } from "@heroui/toast";
 import { useRouter } from "next/navigation";
+import { useSetAtom } from "jotai";
+import { selectedSubmissionAtom } from "@/helper/atom/workExperienceSubmissions";
+import {
+  DEFAULT_SUBMISSIONS_EXPERIENCE_ID,
+  useWorkExperienceSubmissions,
+} from "@/hook/useWorkExperienceSubmissions";
 
 export default function WorkExperienceSubmissionsView() {
   const router = useRouter();
-  const [submissions] = useState<ISubmissionRecord[]>(INITIAL_SUBMISSIONS);
+  const setSelectedSubmission = useSetAtom(selectedSubmissionAtom);
+  const { submissions, metrics, isLoading } = useWorkExperienceSubmissions(
+    DEFAULT_SUBMISSIONS_EXPERIENCE_ID
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProgram, setSelectedProgram] = useState("all");
   const [selectedIndustry, setSelectedIndustry] = useState("all");
@@ -78,8 +83,19 @@ export default function WorkExperienceSubmissionsView() {
     selectedLevel,
   ]);
 
+  const handleSelectSubmission = (
+    submission: ISubmissionRecord,
+    tab: "submission" | "feedback" = "submission"
+  ) => {
+    const full = submissions.find((s) => s.id === submission.id);
+    if (full) {
+      setSelectedSubmission(full as ISubmissionDetails);
+    }
+    router.push(`/admin/work-experience/submissions/${submission.id}?tab=${tab}`);
+  };
+
   const handleAddFeedback = (submission: ISubmissionRecord) => {
-    router.push(`/admin/work-experience/submissions/${submission.id}?tab=feedback`);
+    handleSelectSubmission(submission, "feedback");
   };
 
   const handleDownloadFiles = (submission: ISubmissionRecord) => {
@@ -94,7 +110,7 @@ export default function WorkExperienceSubmissionsView() {
     <div className="w-full p-6 lg:p-8 flex flex-col gap-6">
       <SubmissionsHeader />
 
-      <SubmissionsMetrics metrics={INITIAL_SUBMISSIONS_METRICS} />
+      <SubmissionsMetrics metrics={metrics} />
 
       <SubmissionsFilters
         searchQuery={searchQuery}
@@ -111,6 +127,8 @@ export default function WorkExperienceSubmissionsView() {
 
       <SubmissionsTable
         submissions={filteredSubmissions}
+        isLoading={isLoading}
+        onSelectSubmission={handleSelectSubmission}
         onAddFeedback={handleAddFeedback}
         onDownloadFiles={handleDownloadFiles}
       />

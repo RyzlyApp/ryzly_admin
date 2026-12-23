@@ -4,6 +4,7 @@ import { Avatar } from "@heroui/react";
 import { RiFileLine, RiEyeLine, RiDownloadLine } from "react-icons/ri";
 import { ISubmissionDetails } from "../types";
 import { addToast } from "@heroui/toast";
+import { fetchSignedUrl } from "@/helper/services/api";
 
 interface SubmissionOverviewTabProps {
   submission: ISubmissionDetails;
@@ -12,20 +13,39 @@ interface SubmissionOverviewTabProps {
 export default function SubmissionOverviewTab({
   submission,
 }: SubmissionOverviewTabProps) {
-  const handleViewFile = (file: ISubmissionDetails["uploadedFiles"][0]) => {
-    addToast({
-      title: "View Document",
-      description: `Opening preview for ${file.name}...`,
-      color: "primary",
-    });
+  const handleViewFile = async (file: ISubmissionDetails["uploadedFiles"][0]) => {
+    if (!file.url || file.url === "#") {
+      addToast({
+        title: "Unavailable",
+        description: `No file URL available for ${file.name}.`,
+        color: "warning",
+      });
+      return;
+    }
+    const resolved = (await fetchSignedUrl(file.url)) || file.url;
+    window.open(resolved, "_blank", "noopener,noreferrer");
   };
 
-  const handleDownloadFile = (file: ISubmissionDetails["uploadedFiles"][0]) => {
-    addToast({
-      title: "Downloading File",
-      description: `Downloading ${file.name} (${file.size || "PDF"})...`,
-      color: "success",
-    });
+  const handleDownloadFile = async (
+    file: ISubmissionDetails["uploadedFiles"][0]
+  ) => {
+    if (!file.url || file.url === "#") {
+      addToast({
+        title: "Unavailable",
+        description: `No file URL available for ${file.name}.`,
+        color: "warning",
+      });
+      return;
+    }
+    const resolved = (await fetchSignedUrl(file.url)) || file.url;
+    const link = document.createElement("a");
+    link.href = resolved;
+    link.download = file.name;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (

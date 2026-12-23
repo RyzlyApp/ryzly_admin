@@ -2,7 +2,7 @@
 import React from "react";
 import { Tabs, Tab } from "@heroui/react";
 import { HiArrowLeft } from "react-icons/hi";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 interface SubmissionDetailsHeaderProps {
   activeTab: "submission" | "feedback";
@@ -16,6 +16,16 @@ export default function SubmissionDetailsHeader({
   onAddFeedback,
 }: SubmissionDetailsHeaderProps) {
   const router = useRouter();
+  const pathname = usePathname();
+
+  const handleBack = () => {
+    const match = pathname?.match(/^\/admin\/work-experience\/programs\/([^/]+)/);
+    if (match?.[1]) {
+      router.push(`/admin/work-experience/programs/${match[1]}/submissions`);
+    } else {
+      router.push("/admin/work-experience/submissions");
+    }
+  };
 
   return (
     <div className="w-full flex flex-col gap-6">
@@ -23,7 +33,7 @@ export default function SubmissionDetailsHeader({
       <div>
         <button
           type="button"
-          onClick={() => router.push("/admin/work-experience/submissions")}
+          onClick={handleBack}
           className="inline-flex items-center gap-2 text-sm font-semibold text-[#5160E7] hover:underline cursor-pointer transition-colors"
         >
           <HiArrowLeft size={16} />

@@ -13,6 +13,7 @@ import {
   DropdownTrigger,
   DropdownMenu,
   DropdownItem,
+  Spinner,
 } from "@heroui/react";
 import {
   Pagination,
@@ -27,26 +28,41 @@ import { ISubmissionRecord } from "./types";
 
 interface SubmissionsTableProps {
   submissions: ISubmissionRecord[];
+  isLoading?: boolean;
+  onSelectSubmission?: (
+    submission: ISubmissionRecord,
+    tab: "submission" | "feedback"
+  ) => void;
   onAddFeedback?: (submission: ISubmissionRecord) => void;
   onDownloadFiles?: (submission: ISubmissionRecord) => void;
 }
 
 export default function SubmissionsTable({
   submissions,
+  isLoading = false,
+  onSelectSubmission,
   onAddFeedback,
   onDownloadFiles,
 }: SubmissionsTableProps) {
   const router = useRouter();
   const [selectedKeys, setSelectedKeys] = useState<Selection>(new Set([]));
-  const [currentPage, setCurrentPage] = useState<number>(2);
-  const totalPages = 5;
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const totalPages = 1;
 
-  const handleRowClick = (id: string) => {
-    router.push(`/admin/work-experience/submissions/${id}?tab=submission`);
+  const handleRowClick = (submission: ISubmissionRecord) => {
+    if (onSelectSubmission) {
+      onSelectSubmission(submission, "submission");
+    } else {
+      router.push(`/admin/work-experience/submissions/${submission.id}?tab=submission`);
+    }
   };
 
-  const handleFeedbackClick = (id: string) => {
-    router.push(`/admin/work-experience/submissions/${id}?tab=feedback`);
+  const handleFeedbackClick = (submission: ISubmissionRecord) => {
+    if (onSelectSubmission) {
+      onSelectSubmission(submission, "feedback");
+    } else {
+      router.push(`/admin/work-experience/submissions/${submission.id}?tab=feedback`);
+    }
   };
 
   const renderStatusPill = (status: ISubmissionRecord["status"]) => {
@@ -185,6 +201,8 @@ export default function SubmissionsTable({
 
           <TableBody
             items={submissions}
+            isLoading={isLoading}
+            loadingContent={<Spinner label="Loading submissions..." color="primary" />}
             emptyContent="No submissions found matching your filters."
           >
             {(submission) => (
@@ -192,7 +210,7 @@ export default function SubmissionsTable({
                 {/* Submission */}
                 <TableCell>
                   <div
-                    onClick={() => handleRowClick(submission.id)}
+                    onClick={() => handleRowClick(submission)}
                     className="flex flex-col cursor-pointer group"
                   >
                     <span className="text-sm font-semibold text-[#1D1348] group-hover:text-[#5160E7] transition-colors leading-tight">
@@ -207,7 +225,7 @@ export default function SubmissionsTable({
                 {/* Participant */}
                 <TableCell>
                   <div
-                    onClick={() => handleRowClick(submission.id)}
+                    onClick={() => handleRowClick(submission)}
                     className="flex items-center gap-3 cursor-pointer group"
                   >
                     <Avatar
@@ -250,7 +268,7 @@ export default function SubmissionsTable({
                     <DropdownMenu aria-label="Submission Actions">
                       <DropdownItem
                         key="view"
-                        onPress={() => handleRowClick(submission.id)}
+                        onPress={() => handleRowClick(submission)}
                       >
                         View Submission
                       </DropdownItem>
@@ -259,7 +277,7 @@ export default function SubmissionsTable({
                         onPress={() =>
                           onAddFeedback
                             ? onAddFeedback(submission)
-                            : handleFeedbackClick(submission.id)
+                            : handleFeedbackClick(submission)
                         }
                       >
                         Add Feedback

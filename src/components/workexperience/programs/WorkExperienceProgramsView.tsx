@@ -67,7 +67,7 @@ export default function WorkExperienceProgramsView() {
   };
 
   const handleView = (program: IWorkExperienceProgram) => {
-    router.push(`/admin/work-experience/create-workexp/${program.id}`);
+    router.push(`/admin/work-experience/programs/${program.id}`);
   };
 
   const handleEdit = (program: IWorkExperienceProgram) => {
