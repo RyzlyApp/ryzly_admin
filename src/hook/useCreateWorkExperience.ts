@@ -386,7 +386,7 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
     }: {
       id: string;
       step: number;
-      payload: ReturnType<typeof buildApiPayload>;
+      payload: Partial<ReturnType<typeof buildApiPayload>>;
     }) => {
       const res = await httpService.patch(
         `/work-experience/admin/experiences/${id}/steps/${step}`,
@@ -463,20 +463,16 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
     },
   });
 
-  // GET /work-experience/stages - WorkExperienceController_getStages
+  // GET /work-experience/admin/stages - WorkExperienceController_getStages
   const { data: allStagesData, isLoading: isLoadingAllStages } = useQuery({
     queryKey: ["workExperienceAllStages"],
     queryFn: async () => {
       try {
-        const res = await httpService.get("/work-experience/stages");
-        return (res?.data?.data || res?.data) as any[];
+        const res = await httpService.get("/work-experience/admin/stages");
+        const list = res?.data?.data || res?.data;
+        return Array.isArray(list) ? list : [];
       } catch {
-        try {
-          const fallbackRes = await httpService.get("/work-experience/admin/stages");
-          return (fallbackRes?.data?.data || fallbackRes?.data) as any[];
-        } catch {
-          return [];
-        }
+        return [];
       }
     },
     staleTime: 1000 * 60 * 5,
@@ -484,19 +480,14 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
 
   const allStages = Array.isArray(allStagesData) ? allStagesData : [];
 
-  // GET /work-experience/stages/:id - WorkExperienceController_getStage
+  // GET /work-experience/admin/stages/:id - WorkExperienceController_getStage
   const fetchStageById = async (stageId: string) => {
     if (!stageId) return null;
     try {
-      const res = await httpService.get(`/work-experience/stages/${stageId}`);
+      const res = await httpService.get(`/work-experience/admin/stages/${stageId}`);
       return res?.data?.data || res?.data;
     } catch {
-      try {
-        const fallbackRes = await httpService.get(`/work-experience/admin/stages/${stageId}`);
-        return fallbackRes?.data?.data || fallbackRes?.data;
-      } catch {
-        return null;
-      }
+      return null;
     }
   };
 
@@ -853,6 +844,47 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
     }
   };
 
+  // Helper: save ordered stage IDs to work experience step 4 (PATCH /work-experience/admin/experiences/{id}/steps/4)
+  const saveStagesToExperience = async (updatedStages: StageItem[]) => {
+    const stageIds: string[] = updatedStages
+      .map((s) => getStageId(s))
+      .filter((id) => Boolean(id) && !id.startsWith("stage-"));
+
+    let targetDraftId = draftId;
+    if (!targetDraftId) {
+      const initPayload = {
+        ...buildApiPayload({
+          ...formik.values,
+          stages: updatedStages,
+        }),
+        stages: stageIds,
+      };
+      const createdExp = await createExperienceMutation.mutateAsync(initPayload);
+      const newExpId =
+        createdExp?._id ||
+        createdExp?.id ||
+        createdExp?.data?._id ||
+        createdExp?.data?.id;
+      if (newExpId) {
+        targetDraftId = String(newExpId);
+        setDraftId(targetDraftId);
+        if (typeof window !== "undefined") {
+          window.history.pushState(
+            null,
+            "",
+            `/admin/work-experience/create-workexp/${targetDraftId}`
+          );
+        }
+      }
+    } else {
+      await saveStepMutation.mutateAsync({
+        id: targetDraftId,
+        step: 4,
+        payload: { stages: stageIds },
+      });
+    }
+  };
+
   // Stage & Task management
   const addStage = async (
     stage: Omit<StageItem, "id" | "tasksCount">
@@ -862,82 +894,84 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
         ? stage.duration
         : parseInt(String(stage.duration).replace(/[^0-9]/g, "")) || 1;
 
-    let serverId = `stage-${Date.now()}`;
-    try {
-      const res = await createStageMutation.mutateAsync({
-        title: stage.title || "",
-        description: stage.description || "",
-        duration: numDuration,
-        resources: [],
-      });
-      const id = res?._id || res?.id || res?.data?._id || res?.data?.id;
-      if (id) {
-        serverId = String(id);
-      }
-    } catch {
-      // In case of local/offline mode, fallback to generated id
+    // 1. Create the stage via POST /work-experience/admin/stages
+    const res = await createStageMutation.mutateAsync({
+      title: stage.title || "",
+      description: stage.description || "",
+      duration: numDuration,
+      resources: [],
+    });
+    const id = res?._id || res?.id || res?.data?._id || res?.data?.id;
+    if (!id) {
+      throw new Error("Stage created without a valid ID");
     }
 
     const newStage: StageItem = {
       ...stage,
-      id: serverId,
+      id: String(id),
       tasksCount: 0,
     };
     const updatedStages = [...formik.values.stages, newStage];
     formik.setFieldValue("stages", updatedStages);
 
-    // Extract strictly an array of stage ID strings for the endpoint
-    const stageIds: string[] = updatedStages
-      .map((s) => getStageId(s))
-      .filter((id) => Boolean(id) && !id.startsWith("stage-"));
-
-    // Use the returned stage id on the experience draft step endpoint (PATCH /work-experience/admin/experiences/{id}/steps/4)
-    let targetDraftId = draftId;
+    // 2. Save the stage IDs to the work experience via PATCH /work-experience/admin/experiences/{id}/steps/4
     try {
-      if (!targetDraftId) {
-        const initPayload = {
-          ...buildApiPayload({
-            ...formik.values,
-            stages: updatedStages,
-          }),
-          stages: stageIds,
-        };
-        const createdExp = await createExperienceMutation.mutateAsync(initPayload);
-        const newExpId =
-          createdExp?._id ||
-          createdExp?.id ||
-          createdExp?.data?._id ||
-          createdExp?.data?.id;
-        if (newExpId) {
-          targetDraftId = String(newExpId);
-          setDraftId(targetDraftId);
-          if (typeof window !== "undefined") {
-            window.history.pushState(
-              null,
-              "",
-              `/admin/work-experience/create-workexp/${targetDraftId}`
-            );
-          }
-        }
-      } else {
-        const payload = {
-          ...buildApiPayload({
-            ...formik.values,
-            stages: updatedStages,
-          }),
-          stages: stageIds,
-        };
-        await saveStepMutation.mutateAsync({
-          id: targetDraftId,
-          step: 4,
-          payload,
-        });
-      }
+      await saveStagesToExperience(updatedStages);
     } catch (saveErr) {
       console.error("Failed to attach stage ID to experience draft:", saveErr);
     }
 
     return newStage;
+  };
+
+  // Attach an existing reusable stage (from GET /work-experience/admin/stages) by its ID
+  const attachExistingStage = async (stageId: string): Promise<void> => {
+    if (!stageId) return;
+    if (formik.values.stages.some((s) => s.id === stageId)) {
+      addToast({
+        title: "Already Added",
+        description: "This stage is already attached to this work experience.",
+        color: "warning",
+      });
+      return;
+    }
+
+    const found =
+      allStages.find((s: any) => (s._id || s.id) === stageId) ||
+      (await fetchStageById(stageId));
+
+    if (!found) {
+      addToast({
+        title: "Stage Not Found",
+        description: "Could not load the selected stage.",
+        color: "danger",
+      });
+      return;
+    }
+
+    const numDuration = Number(found.duration) || 1;
+    const attachedStage: StageItem = {
+      id: String(found._id || found.id || stageId),
+      title: found.title || "Untitled Stage",
+      duration: `${numDuration} week${numDuration > 1 ? "s" : ""}`,
+      description: found.description || "",
+      tasksCount: Array.isArray(found.tasks) ? found.tasks.length : 0,
+      level: "beginner",
+    };
+
+    const updatedStages = [...formik.values.stages, attachedStage];
+    formik.setFieldValue("stages", updatedStages);
+
+    try {
+      await saveStagesToExperience(updatedStages);
+      addToast({
+        title: "Stage Attached",
+        description: `${attachedStage.title} added to work experience`,
+        color: "success",
+      });
+    } catch (saveErr) {
+      console.error("Failed to save attached stage ID:", saveErr);
+    }
   };
 
   const removeStage = async (id: string) => {
@@ -950,22 +984,7 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
 
     if (draftId) {
       try {
-        const stageIds: string[] = updatedStages
-          .map((s) => getStageId(s))
-          .filter((sId) => Boolean(sId) && !sId.startsWith("stage-"));
-
-        const payload = {
-          ...buildApiPayload({
-            ...formik.values,
-            stages: updatedStages,
-          }),
-          stages: stageIds,
-        };
-        await saveStepMutation.mutateAsync({
-          id: draftId,
-          step: 4,
-          payload,
-        });
+        await saveStagesToExperience(updatedStages);
       } catch (err) {
         console.error("Failed to sync removed stage with experience draft:", err);
       }
@@ -979,11 +998,6 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
   };
 
   const updateStage = async (id: string, updates: Partial<StageItem>) => {
-    formik.setFieldValue(
-      "stages",
-      formik.values.stages.map((s) => (s.id === id ? { ...s, ...updates } : s))
-    );
-
     if (id && !id.startsWith("stage-")) {
       const numDuration = updates.duration
         ? typeof updates.duration === "number"
@@ -991,19 +1005,21 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
           : parseInt(String(updates.duration).replace(/[^0-9]/g, "")) || 1
         : undefined;
 
-      try {
-        await updateStageMutation.mutateAsync({
-          id,
-          dto: {
-            title: updates.title,
-            description: updates.description,
-            duration: numDuration,
-          },
-        });
-      } catch {
-        // Handled by onError
-      }
+      await updateStageMutation.mutateAsync({
+        id,
+        dto: {
+          title: updates.title,
+          description: updates.description,
+          duration: numDuration,
+          resources: [],
+        },
+      });
     }
+
+    formik.setFieldValue(
+      "stages",
+      formik.values.stages.map((s) => (s.id === id ? { ...s, ...updates } : s))
+    );
   };
 
   const addTask = (task: Omit<TaskItem, "id">) => {
@@ -1166,6 +1182,7 @@ export const useCreateWorkExperience = (options?: UseCreateWorkExperienceOptions
     handleSaveDraft,
     handleFinalPublish,
     addStage,
+    attachExistingStage,
     removeStage,
     updateStage,
     allStages,

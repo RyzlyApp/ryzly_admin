@@ -174,18 +174,21 @@ function ProgramThumbnail({
             <TableRow key={program.id}>
               {/* Programs */}
               <TableCell>
-                <div className="flex items-center gap-3.5">
+                <div
+                  onClick={() => onView?.(program)}
+                  className="flex items-center gap-3.5 cursor-pointer group"
+                >
                   <ProgramThumbnail
                     image={program.image}
                     iconType={program.iconType}
                     title={program.title}
                   />
                   <div className="flex flex-col">
-                    <span className="text-sm font-semibold text-[#101828] leading-tight">
+                    <span className="text-sm font-semibold text-[#101828] group-hover:text-[#5160E7] transition-colors leading-tight">
                       {program.title}
                     </span>
                     {program.subtitle && (
-                      <span className="text-sm font-semibold text-[#101828] leading-tight mt-0.5">
+                      <span className="text-sm font-semibold text-[#101828] group-hover:text-[#5160E7] transition-colors leading-tight mt-0.5">
                         {program.subtitle}
                       </span>
                     )}

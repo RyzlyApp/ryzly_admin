@@ -6,13 +6,14 @@ import { CustomForm, CustomEditor, CustomButton } from "@/components/custom";
 
 interface SubmissionFeedbackTabProps {
   submission: ISubmissionDetails;
+  isSubmitting?: boolean;
   onSaveFeedback?: (feedbackData: {
     generalFeedback: string;
     outcome: "Passed" | "Needs Improvement";
     whatTheyDidWell: string;
     whatToImprove?: string;
     smallSuggestion?: string;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 interface FormValues {
@@ -25,21 +26,18 @@ interface FormValues {
 
 export default function SubmissionFeedbackTab({
   submission,
+  isSubmitting = false,
   onSaveFeedback,
 }: SubmissionFeedbackTabProps) {
   const initialValues: FormValues = {
-    generalFeedback:
-      submission.feedbackData?.generalFeedback || "This is a test project",
-    outcome: submission.feedbackData?.outcome || "Needs Improvement",
-    whatTheyDidWell:
-      submission.feedbackData?.whatTheyDidWell || "This is a test project",
-    whatToImprove:
-      submission.feedbackData?.whatToImprove || "This is a test project",
-    smallSuggestion:
-      submission.feedbackData?.smallSuggestion || "This is a test project",
+    generalFeedback: submission.feedbackData?.generalFeedback || "",
+    outcome: submission.feedbackData?.outcome || "Passed",
+    whatTheyDidWell: submission.feedbackData?.whatTheyDidWell || "",
+    whatToImprove: submission.feedbackData?.whatToImprove || "",
+    smallSuggestion: submission.feedbackData?.smallSuggestion || "",
   };
 
-  const handleSubmit = (values: FormValues) => {
+  const handleSubmit = async (values: FormValues) => {
     const data = {
       generalFeedback: values.generalFeedback,
       outcome: values.outcome,
@@ -49,13 +47,15 @@ export default function SubmissionFeedbackTab({
         : { smallSuggestion: values.smallSuggestion }),
     };
 
-    onSaveFeedback?.(data);
-
-    addToast({
-      title: "Feedback Recorded",
-      description: `Evaluation saved with outcome: ${values.outcome}`,
-      color: values.outcome === "Passed" ? "success" : "warning",
-    });
+    if (onSaveFeedback) {
+      await onSaveFeedback(data);
+    } else {
+      addToast({
+        title: "Feedback Recorded",
+        description: `Evaluation saved with outcome: ${values.outcome}`,
+        color: values.outcome === "Passed" ? "success" : "warning",
+      });
+    }
   };
 
   return (
@@ -179,8 +179,10 @@ export default function SubmissionFeedbackTab({
                   rounded="full"
                   height="44px"
                   fontSize="14px"
+                  isLoading={isSubmitting}
+                  isDisabled={isSubmitting}
                 >
-                  Save & Submit Feedback
+                  {isSubmitting ? "Submitting..." : "Save & Submit Feedback"}
                 </CustomButton>
               </div>
             </>
